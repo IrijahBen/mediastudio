@@ -1,0 +1,113 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-1.0.x", "rhel-openssl-1.1.x", "rhel-openssl-3.0.x", "debian-openssl-1.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Brand kit: reused by every design (logo, handle, website, colours).
+model Brand {
+  id        String   @id @default(cuid())
+  name      String
+  handle    String   @default("")
+  url       String   @default("")
+  tagline   String   @default("")
+  logoId    String?
+  logo      Asset?   @relation("BrandLogo", fields: [logoId], references: [id], onDelete: SetNull)
+  accent    String?
+  bg        String?
+  isDefault Boolean  @default(false)
+  designs   Design[]
+  batches   Batch[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// An uploaded image. The file itself lives in /public/uploads; the row keeps the URL and metadata.
+model Asset {
+  id        String   @id @default(cuid())
+  filename  String   @unique
+  url       String
+  originalName String
+  mime      String
+  bytes     Int
+  width     Int?
+  height    Int?
+  kind      String   @default("image") // image | svg | patch-render
+  brandLogos Brand[] @relation("BrandLogo")
+  patchSources PatchProject[] @relation("PatchSource")
+  createdAt DateTime @default(now())
+}
+
+/// A saved post: which template, which fields, which look. Rendering is deterministic from this row.
+model Design {
+  id         String   @id @default(cuid())
+  title      String
+  templateId String
+  formatId   String   @default("portrait")
+  values     Json     // field values; image fields hold { src, fx, fy } pointing at /uploads
+  themeId    String   @default("auto")
+  overrides  Json?    // { bg, accent, accent2, ink } custom colours
+  brandId    String?
+  brand      Brand?   @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([templateId])
+  @@index([updatedAt])
+}
+
+/// A patch job: the source picture/SVG, the details to put on it, and the digitizer settings.
+model PatchProject {
+  id        String   @id @default(cuid())
+  title     String
+  sourceKind String  @default("image") // image | svg | sample
+  sourceId  String?
+  source    Asset?   @relation("PatchSource", fields: [sourceId], references: [id], onDelete: SetNull)
+  sampleFile String?
+  details   Json     // { shape, background, lines: [...], imageFit, ... }
+  params    Json     // DigitizeParams overrides
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([updatedAt])
+}
+
+/// Many designs of one template, made together: shared values + per-item values, exported as one ZIP.
+model Batch {
+  id        String   @id @default(cuid())
+  title     String
+  templateId String
+  formatIds Json     // ["portrait", "story", ...]
+  themeId   String   @default("auto")
+  overrides Json?
+  brandId   String?
+  brand     Brand?   @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  shared    Json     // values that are the same on every design
+  varying   Json     // field keys that differ per design
+  items     Json     // one object of values per design
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([updatedAt])
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}
+
+/// People who can sign in. There is no public sign-up: only an ADMIN creates accounts.
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String   @default("")
+  passwordHash String
+  role         Role     @default(MEMBER)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

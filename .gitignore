@@ -1,0 +1,8 @@
+node_modules
+.next
+.env
+public/fonts/*.woff
+public/uploads/*
+!public/uploads/.gitkeep
+*.tsbuildinfo
+next-env.d.ts
